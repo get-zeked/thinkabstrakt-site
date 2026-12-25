@@ -489,8 +489,16 @@
       if (!FORM_ENDPOINT) return mailto(d);
       say('Sending…');
       try {
-        const res = await fetch(FORM_ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d) });
-        if (!res.ok) throw new Error(res.status);
+        // Same-site handler first (when the host has one), then the form service.
+        let sent = false;
+        for (const url of ['/api/contact', FORM_ENDPOINT]) {
+          try {
+            const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d) });
+            if (res.ok) { sent = true; break; }
+            if (res.status === 422) break;
+          } catch (e) { /* try the next one */ }
+        }
+        if (!sent) throw new Error('send failed');
         f.reset(); say('Got it. We will reply within 24 hours.', 'ok');
       } catch (err) { mailto(d); }
     });
