@@ -7,7 +7,7 @@
      { name, email, business, budget, message }. If the request fails, the
      form falls back to opening the visitor's email app. */
   const FORM_ENDPOINT = 'https://abstrakt-forms.pages.dev/api/contact';
-  const CONTACT_EMAIL = 'hello@thinkabstrakt.com';
+  const CONTACT_EMAIL = 'zeke@thinkabstrakt.com';
 
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -385,7 +385,7 @@
     const t0 = performance.now(), dur = 1300;
     const tick = (now) => {
       const k = clamp((now - t0) / dur), e = 1 - Math.pow(1 - k, 4);
-      el.textContent = pre + Math.round(to * e) + suf;
+      el.textContent = pre + Math.round(to * e).toLocaleString('en-US') + suf;
       if (k < 1) requestAnimationFrame(tick);
     };
     el.textContent = pre + '0' + suf;
@@ -499,7 +499,7 @@
           } catch (e) { /* try the next one */ }
         }
         if (!sent) throw new Error('send failed');
-        f.reset(); say('Got it. We will reply within 24 hours.', 'ok');
+        f.reset(); say('Got it. We will reply within 24 hours to set a time.', 'ok');
       } catch (err) { mailto(d); }
     });
     f.addEventListener('input', (e) => { const fld = e.target.closest('.fld'); if (fld) fld.classList.remove('bad'); });
