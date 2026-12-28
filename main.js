@@ -505,5 +505,50 @@
     f.addEventListener('input', (e) => { const fld = e.target.closest('.fld'); if (fld) fld.classList.remove('bad'); });
   })();
 
+  /* ---------- clean section addresses: /work instead of /#work ---------- */
+  (function routes() {
+    const ROUTES = { '/work': { sel: '#work', title: 'Work | Abstrakt Digital' } };
+    const HOME_TITLE = document.title;
+    const path = () => location.pathname.replace(/\/+$/, '') || '/';
+    const go = (smooth) => {
+      const r = ROUTES[path()], el = r && $(r.sel);
+      document.title = r ? r.title : HOME_TITLE;
+      if (!el) return false;
+      window.scrollTo({ top: el.getBoundingClientRect().top + scrollY - 84, behavior: smooth && !REDUCED ? 'smooth' : 'instant' });
+      return true;
+    };
+    const plain = (e) => !(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button);
+    $$('a[href]').forEach((a) => {
+      const h = a.getAttribute('href');
+      if (ROUTES[h]) {
+        a.addEventListener('click', (e) => {
+          if (!plain(e)) return;
+          e.preventDefault();
+          if (path() !== h || location.hash) history.pushState(null, '', h);
+          go(true);
+        });
+      } else if (h === '#top') {
+        a.addEventListener('click', (e) => {
+          if (!plain(e) || path() === '/') return;
+          e.preventDefault();
+          history.pushState(null, '', '/');
+          document.title = HOME_TITLE;
+          window.scrollTo({ top: 0, behavior: REDUCED ? 'instant' : 'smooth' });
+        });
+      }
+    });
+    addEventListener('popstate', () => { if (!go(true) && !location.hash) window.scrollTo({ top: 0 }); });
+    if (ROUTES[path()] && !location.hash) {
+      // Opened directly at /work: land on the section, and stay on it while fonts and layout settle.
+      if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+      let touched = false;
+      ['wheel', 'touchstart', 'keydown', 'mousedown'].forEach((ev) => addEventListener(ev, () => { touched = true; }, { once: true, passive: true }));
+      const settle = () => { if (!touched) go(false); };
+      settle();
+      addEventListener('load', () => { settle(); setTimeout(settle, 400); });
+      if (document.fonts && document.fonts.ready) document.fonts.ready.then(settle);
+    }
+  })();
+
   const yr = $('#yr'); if (yr) yr.textContent = new Date().getFullYear();
 })();
