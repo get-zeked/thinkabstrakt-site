@@ -16,6 +16,22 @@
   const FINE = matchMedia('(hover: hover) and (pointer: fine)').matches;
   const easeIO = (x) => (x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
 
+  /* ---------- tracking hooks ----------
+     No analytics tool is installed. Each event is pushed to window.dataLayer and
+     fired as a DOM event, so a tool added later can tell a click on a call button
+     (call_click) from a request the form service accepted (call_request_accepted). */
+  const track = (name, data) => {
+    try {
+      const ev = Object.assign({ event: name }, data || {});
+      (window.dataLayer = window.dataLayer || []).push(ev);
+      document.dispatchEvent(new CustomEvent('abstrakt:track', { detail: ev }));
+    } catch (e) { /* tracking never blocks the page */ }
+  };
+  document.addEventListener('click', (e) => {
+    const el = e.target.closest && e.target.closest('[data-track]');
+    if (el) track(el.dataset.track, el.dataset.loc ? { location: el.dataset.loc } : null);
+  });
+
   /* ---------- split text into letters ---------- */
   $$('[data-split]').forEach((el) => {
     const text = el.textContent, i0 = +(el.dataset.i0 || 0);
@@ -47,6 +63,9 @@
   }
   fitHero();
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitHero);
+  // The web font can arrive after fonts.ready has already resolved, so fit again whenever a font finishes loading.
+  if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', fitHero);
+  addEventListener('load', fitHero);
   addEventListener('resize', fitHero);
   if (heroH) setTimeout(() => heroH.classList.add('is-live'), REDUCED ? 0 : 2300);
 
@@ -472,7 +491,8 @@
       if (d.budget) lines.push(`Budget: ${d.budget}`);
       const body = lines.concat('', d.message).join('\n');
       location.href = `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent('Audit request from ' + d.name)}&body=${encodeURIComponent(body)}`;
-      say(`Your email app should have opened with the request filled in. If it did not, write to <a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a>.`, 'ok');
+      track('call_request_fallback');
+      say(`Your email app should have opened with the request filled in. If it did not, write to <a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a>.`, 'warn');
     };
     f.addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -486,6 +506,7 @@
         fld.classList.toggle('bad', !!invalid); if (invalid && !bad) { bad = true; el.focus(); }
       });
       if (bad) return say('Add your name, a valid email and a line about the work.', 'err');
+      track('call_request_submitted');
       if (!FORM_ENDPOINT) return mailto(d);
       say('Sending…');
       try {
@@ -499,7 +520,8 @@
           } catch (e) { /* try the next one */ }
         }
         if (!sent) throw new Error('send failed');
-        f.reset(); say('Got it. We will reply within 24 hours to set a time.', 'ok');
+        track('call_request_accepted');
+        f.reset(); say('Thanks. We\u2019ll reply within 24 hours to set a time.', 'ok');
       } catch (err) { mailto(d); }
     });
     f.addEventListener('input', (e) => { const fld = e.target.closest('.fld'); if (fld) fld.classList.remove('bad'); });
