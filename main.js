@@ -16,6 +16,11 @@
   const FINE = matchMedia('(hover: hover) and (pointer: fine)').matches;
   const easeIO = (x) => (x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
 
+  /* one resize listener for the whole page, run at most once per frame */
+  const resizeFns = []; let rzRaf = 0;
+  const onResize = (fn) => resizeFns.push(fn);
+  addEventListener('resize', () => { if (!rzRaf) rzRaf = requestAnimationFrame(() => { rzRaf = 0; resizeFns.forEach((fn) => fn()); }); }, { passive: true });
+
   /* ---------- tracking hooks ----------
      No analytics tool is installed. Each event is pushed to window.dataLayer and
      fired as a DOM event, so a tool added later can tell a click on a call button
@@ -66,7 +71,7 @@
   // The web font can arrive after fonts.ready has already resolved, so fit again whenever a font finishes loading.
   if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', fitHero);
   addEventListener('load', fitHero);
-  addEventListener('resize', fitHero);
+  onResize(fitHero);
   if (heroH) setTimeout(() => heroH.classList.add('is-live'), REDUCED ? 0 : 2300);
 
   /* letters squeeze or swell near the cursor */
@@ -76,13 +81,15 @@
     let raf = 0, px = -1e4, py = -1e4;
     const paint = () => {
       raf = 0;
-      chars.forEach((c) => {
+      const es = chars.map((c) => { // read
         const r = c.getBoundingClientRect();
         const d = Math.hypot(px - (r.left + r.width / 2), (py - (r.top + r.height / 2)) * 0.6);
         const k = clamp(1 - d / radius);
-        const e = k * k * (3 - 2 * k);
-        c.style.setProperty('--w', (far + (near - far) * e).toFixed(1) + '%');
-        if (hot) c.classList.toggle('hot', e > 0.55);
+        return k * k * (3 - 2 * k);
+      });
+      chars.forEach((c, i) => { // then write
+        c.style.setProperty('--w', (far + (near - far) * es[i]).toFixed(1) + '%');
+        if (hot) c.classList.toggle('hot', es[i] > 0.55);
       });
     };
     addEventListener('pointermove', (e) => { px = e.clientX; py = e.clientY; if (!raf) raf = requestAnimationFrame(paint); }, { passive: true });
@@ -161,7 +168,7 @@
       requestAnimationFrame(frame);
     };
     size();
-    addEventListener('resize', size);
+    onResize(size);
     addEventListener('pointermove', (e) => { const r = cv.getBoundingClientRect(); mx = e.clientX - r.left; my = e.clientY - r.top; }, { passive: true });
     new IntersectionObserver(([e]) => {
       const was = on; on = e.isIntersecting;
@@ -169,170 +176,11 @@
     }).observe(cv);
   })();
 
-  /* ---------- hero demo ---------- */
-  (function demo() {
-    const root = $('#demo');
-    if (!root) return;
-    // Sample data. Every business, name, time and step here is made up to illustrate the idea.
-    const SCENARIOS = [
-      { tab: 'Body shop', job: 'Hail claim, 2021 F-150', stamp: 'Job closed', steps: [
-        { when: '9:14 PM', title: 'Lead comes in', who: 'cust', kind: 'Web form', text: 'Marcus R. reports hail damage on a 2021 F-150.', log: 'lead.created  source=web-form' },
-        { when: '+4 sec', title: 'Texted back', who: 'sys', kind: 'SMS', text: '“Hi Marcus, we got your request. Want an evaluation slot tomorrow?”', log: 'sms.sent  to=lead  wait=4s' },
-        { when: '+3 min', title: 'Evaluation booked', who: 'sys', kind: 'Calendar', text: 'Thu 10:30 AM, evaluation. Reminder set.', log: 'calendar.booked  thu-10:30  reminder=on' },
-        { when: 'Thu 10:42 AM', title: 'Vehicle checked in', who: 'team', kind: 'Intake', text: 'Photos and claim number logged. Shop notified.', log: 'intake.logged  photos=14  claim=attached' },
-        { when: 'Day 3', title: 'Repair update sent', who: 'sys', kind: 'SMS', text: '“Panels 5 of 7 done. On track for Friday.”', log: 'status.sent  stage=repair  5/7' },
-        { when: 'Day 5', title: 'Ready for pickup', who: 'sys', kind: 'SMS', text: 'Pickup notice sent, then a review request.', log: 'job.closed  review.requested' },
-      ] },
-      { tab: 'Insurance agency', job: 'Health coverage, family of four', stamp: 'Case filed', steps: [
-        { when: '8:02 AM', title: 'Quote request', who: 'cust', kind: 'Web form', text: 'Dana K. asks about coverage for a family of four.', log: 'lead.created  source=quote-form' },
-        { when: '+6 sec', title: 'Intake link sent', who: 'sys', kind: 'SMS + email', text: '“Hi Dana, here is your secure intake link. It takes about 5 minutes.”', log: 'intake.link.sent  wait=6s' },
-        { when: '+11 min', title: 'Consent signed', who: 'sys', kind: 'E-sign', text: 'Consent form signed and filed to the case.', log: 'consent.signed  filed=case' },
-        { when: '+1 hr', title: 'Plan review booked', who: 'sys', kind: 'Calendar', text: 'Wed 2:00 PM, plan review with an agent.', log: 'calendar.booked  wed-14:00' },
-        { when: 'Wed 2:00 PM', title: 'Agent reviews plans', who: 'team', kind: 'Case', text: 'Household, eligibility and plans in one record.', log: 'case.reviewed  agent=assigned' },
-        { when: 'Next fall', title: 'Renewal reminder', who: 'sys', kind: 'Task', text: 'Follow-up queued for open enrollment.', log: 'renewal.queued  open-enrollment' },
-      ] },
-      { tab: 'Med spa', job: 'New consult, after hours', stamp: 'Rebooked', steps: [
-        { when: '9:47 PM', title: 'After-hours call', who: 'cust', kind: 'Phone', text: 'A new caller asks about a consult.', log: 'call.inbound  after-hours' },
-        { when: '+0 sec', title: 'Assistant answers', who: 'sys', kind: 'Voice AI', text: 'Answers questions and offers Saturday at 11:00 AM.', log: 'voice.answered  offer=sat-11:00' },
-        { when: '+2 min', title: 'Deposit paid', who: 'sys', kind: 'Payment', text: 'Deposit link sent by text and paid.', log: 'deposit.paid  booking=held' },
-        { when: 'Fri', title: 'Forms and reminder', who: 'sys', kind: 'SMS', text: 'Intake form done. “See you tomorrow at 11.”', log: 'intake.complete  reminder.sent' },
-        { when: 'Sat 11:00 AM', title: 'The consult', who: 'team', kind: 'Visit', text: 'Your provider does the part only a person can.', log: 'visit.checked-in' },
-        { when: '+6 wks', title: 'Follow-up and rebook', who: 'sys', kind: 'SMS', text: '“Time for your next visit? Tap to book.”', log: 'followup.sent  rebooked=yes' },
-      ] },
-    ];
-    const WHO = { sys: ['System', 'step__who--sys'], team: ['Your team', 'step__who--team'], cust: ['Customer', ''] };
-    const tabsEl = $('#demoTabs'), stepsEl = $('#demoSteps'), rail = $('#demoRail'), logEl = $('#demoLog');
-    const jobEl = $('#demoJob'), sysEl = $('#demoSys'), sysOfEl = $('#demoSysOf'), teamEl = $('#demoTeam');
-    const stampEl = $('#demoStamp'), playBtn = $('#demoPlay'), replayBtn = $('#demoReplay');
-    const isRow = () => innerWidth > 860;
-    let idx = 0, t = 0, playing = false, auto = true, visible = false, raf = 0, timer = 0, shown = -2;
-
-    const pill = document.createElement('i');
-    pill.className = 'tab__pill';
-    tabsEl.appendChild(pill);
-    SCENARIOS.forEach((s, i) => {
-      const b = document.createElement('button');
-      b.className = 'tab'; b.type = 'button'; b.setAttribute('role', 'tab'); b.textContent = s.tab;
-      b.addEventListener('click', () => { auto = false; load(i, true); });
-      tabsEl.appendChild(b);
-    });
-    const tabs = $$('.tab', tabsEl);
-    const movePill = () => { const b = tabs[idx]; pill.style.width = b.offsetWidth + 'px'; pill.style.transform = `translateX(${b.offsetLeft}px)`; };
-
-    function load(i, autoplay) {
-      stop();
-      idx = i; t = 0; shown = -2;
-      const sc = SCENARIOS[i];
-      tabs.forEach((b, k) => b.setAttribute('aria-selected', k === i ? 'true' : 'false'));
-      movePill();
-      jobEl.innerHTML = `Sample job <span aria-hidden="true">/</span> ${sc.tab} <span aria-hidden="true">/</span> <b>${sc.job}</b>`;
-      sysOfEl.textContent = sc.steps.filter((s) => s.who === 'sys').length;
-      stampEl.textContent = sc.stamp;
-      root.style.setProperty('--n', isRow() ? sc.steps.length : 1);
-      stepsEl.innerHTML = sc.steps.map((s, k) => `
-        <li class="step">
-          <button class="step__node" type="button" data-k="${k}" aria-label="Jump to step ${k + 1}: ${s.title}"></button>
-          <p class="step__when">${s.when}</p>
-          <h3 class="step__title">${s.title}</h3>
-          <p class="step__who ${WHO[s.who][1]}">${WHO[s.who][0]}</p>
-          <div class="step__card"><span class="step__kind">${s.kind}</span>${s.text}</div>
-        </li>`).join('');
-      render();
-      if (autoplay && visible && !REDUCED) play();
-      if (REDUCED) { t = 1; render(); }
-    }
-
-    function render() {
-      const sc = SCENARIOS[idx], n = sc.steps.length;
-      const cur = Math.floor(t * (n - 1) + 1e-6);
-      rail.style.setProperty('--t', t.toFixed(4));
-      if (cur === shown) return;
-      shown = cur;
-      const started = t > 0 || playing || cur > 0;
-      $$('.step', stepsEl).forEach((li, k) => {
-        li.classList.toggle('is-done', started && k <= cur);
-        li.classList.toggle('is-now', started && k === cur);
-      });
-      const done = started ? sc.steps.slice(0, cur + 1) : [];
-      sysEl.textContent = done.filter((s) => s.who === 'sys').length;
-      teamEl.textContent = done.filter((s) => s.who === 'team').length;
-      const s = sc.steps[cur];
-      logEl.innerHTML = started ? `<b>${s.when.toLowerCase()}</b>&nbsp;&nbsp;${s.log}` : 'waiting for a lead';
-      stampEl.classList.toggle('show', started && cur === n - 1);
-    }
-
-    function stop() { playing = false; cancelAnimationFrame(raf); clearTimeout(timer); setBtn(); }
-    function setBtn() {
-      playBtn.classList.toggle('is-paused', !playing);
-      $('.ctl__txt', playBtn).textContent = playing ? 'Pause' : 'Play';
-      playBtn.setAttribute('aria-label', playing ? 'Pause the demo' : 'Play the demo');
-    }
-    function play() {
-      const n = SCENARIOS[idx].steps.length;
-      if (t >= 1) { t = 0; shown = -2; }
-      playing = true; setBtn(); shown = -2; render();
-      const hop = () => {
-        if (!playing) return;
-        const from = t, to = Math.min(1, (Math.floor(t * (n - 1) + 1e-6) + 1) / (n - 1));
-        const dur = 950 * Math.max(.35, (to - from) * (n - 1)), t0 = performance.now();
-        const tick = (now) => {
-          if (!playing) return;
-          const k = clamp((now - t0) / dur);
-          t = from + (to - from) * easeIO(k);
-          render();
-          if (k < 1) raf = requestAnimationFrame(tick);
-          else if (to >= 1) finish();
-          else timer = setTimeout(hop, 900);
-        };
-        raf = requestAnimationFrame(tick);
-      };
-      timer = setTimeout(hop, t === 0 ? 900 : 250);
-    }
-    function finish() {
-      playing = false; setBtn();
-      if (auto && visible) timer = setTimeout(() => load((idx + 1) % SCENARIOS.length, true), 3600);
-    }
-
-    playBtn.addEventListener('click', () => { auto = false; playing ? stop() : play(); });
-    replayBtn.addEventListener('click', () => { auto = false; t = 0; shown = -2; stop(); render(); play(); });
-    stepsEl.addEventListener('click', (e) => {
-      const b = e.target.closest('.step__node'); if (!b) return;
-      auto = false; stop(); t = +b.dataset.k / (SCENARIOS[idx].steps.length - 1); shown = -2; render();
-    });
-
-    // scrub
-    const track = $('.demo__track', rail);
-    const seek = (e) => { const r = track.getBoundingClientRect(); t = clamp((e.clientX - r.left) / r.width); render(); };
-    rail.addEventListener('pointerdown', (e) => {
-      if (!isRow() || e.target.closest('.step__node')) return;
-      const r = track.getBoundingClientRect();
-      if (e.clientY < r.top - 16 || e.clientY > r.top + 20) return;
-      auto = false; stop(); shown = -2;
-      rail.classList.add('is-drag'); rail.setPointerCapture(e.pointerId); seek(e);
-      const move = (ev) => seek(ev);
-      const up = () => { rail.classList.remove('is-drag'); rail.removeEventListener('pointermove', move); rail.removeEventListener('pointerup', up); rail.removeEventListener('pointercancel', up); };
-      rail.addEventListener('pointermove', move); rail.addEventListener('pointerup', up); rail.addEventListener('pointercancel', up);
-    });
-
-    let wasRow = isRow();
-    addEventListener('resize', () => { movePill(); if (isRow() !== wasRow) { wasRow = isRow(); root.style.setProperty('--n', wasRow ? SCENARIOS[idx].steps.length : 1); } });
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(movePill);
-
-    load(0, false);
-    new IntersectionObserver(([e]) => {
-      visible = e.isIntersecting;
-      if (visible && auto && !playing && !REDUCED) { clearTimeout(timer); timer = setTimeout(() => { if (visible && auto && !playing) play(); }, t === 0 ? 1500 : 300); }
-      if (!visible && auto) stop();
-    }, { threshold: 0.3 }).observe(root);
-  })();
-
   /* ---------- tapes: endless, and faster when you scroll ---------- */
   const tapes = $$('[data-tape]').map((run) => {
     const dir = +run.dataset.tape;
-    const base = run.innerHTML;
-    let html = base;
-    for (let i = 0; i < 5; i++) html += base;
-    run.innerHTML = html;
+    const kids = [...run.children];
+    for (let i = 0; i < 5; i++) kids.forEach((k) => run.appendChild(k.cloneNode(true)));
     if (REDUCED || !run.animate) return null;
     const anim = run.animate(
       dir > 0 ? [{ transform: 'translateX(0)' }, { transform: `translateX(${-100 / 6 * 2}%)` }] : [{ transform: `translateX(${-100 / 6 * 2}%)` }, { transform: 'translateX(0)' }],
@@ -370,32 +218,45 @@
     const dy = y - lastY; lastY = y;
     vel += (Math.abs(dy) - vel) * 0.35;
 
+    // read
+    const sayR = words.length ? sayP.getBoundingClientRect() : null;
+    const stepR = stepsWrap ? stepsWrap.getBoundingClientRect() : null;
+    // write
     nav.classList.toggle('is-stuck', y > 24);
     if (y > 500 && dy > 4) nav.classList.add('is-hidden');
     else if (dy < -4 || y <= 500) nav.classList.remove('is-hidden');
 
-    if (words.length) {
-      const r = sayP.getBoundingClientRect();
-      const p = clamp((vh * 0.86 - r.top) / (r.height + vh * 0.42));
+    if (sayR) {
+      const p = clamp((vh * 0.86 - sayR.top) / (sayR.height + vh * 0.42));
       const n = words.length;
       words.forEach((w, i) => w.style.setProperty('--o', clamp(p * (n + 6) - i, 0, 1).toFixed(2)));
     }
-    if (stepsWrap) {
-      const r = stepsWrap.getBoundingClientRect();
-      const p = clamp((vh * 0.8 - r.top) / Math.max(1, Math.min(r.height, vh * 0.55)));
+    if (stepR) {
+      const p = clamp((vh * 0.8 - stepR.top) / Math.max(1, Math.min(stepR.height, vh * 0.55)));
       stepsWrap.style.setProperty('--p', p.toFixed(3));
       stps.forEach((s, i) => s.classList.toggle('on', REDUCED || p > i / stps.length + 0.02));
     }
   }
   addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(onScroll); } }, { passive: true });
-  addEventListener('resize', onScroll);
+  onResize(onScroll);
   onScroll();
-  (function velLoop() { // ease the tapes back to cruising speed
-    vel *= 0.92;
-    const rate = 1 + Math.min(7, vel / 9);
-    tapes.forEach((a) => { a.playbackRate += (rate - a.playbackRate) * 0.12; });
-    requestAnimationFrame(velLoop);
-  })();
+  // ease the tapes back to cruising speed; runs only while they are on screen
+  const tapesEl = $('.tapes');
+  if (tapes.length && tapesEl) {
+    let live = false;
+    const velLoop = () => {
+      if (!live) return;
+      vel *= 0.92;
+      const rate = 1 + Math.min(7, vel / 9);
+      tapes.forEach((a) => { a.playbackRate += (rate - a.playbackRate) * 0.12; });
+      requestAnimationFrame(velLoop);
+    };
+    new IntersectionObserver(([e]) => {
+      const was = live; live = e.isIntersecting;
+      tapes.forEach((a) => (live ? a.play() : a.pause()));
+      if (live && !was) requestAnimationFrame(velLoop);
+    }).observe(tapesEl);
+  }
 
   /* ---------- reveals and counters ---------- */
   const countUp = (el) => {
@@ -424,7 +285,13 @@
 
   /* ---------- services accordion ---------- */
   const rows = $$('.svc__row');
-  const openRow = (row) => rows.forEach((r) => { const a = r === row; r.classList.toggle('is-active', a); $('.svc__btn', r).setAttribute('aria-expanded', a); });
+  const openRow = (row) => rows.forEach((r) => {
+    const a = r === row, b = $('.svc__btn', r);
+    r.classList.toggle('is-active', a);
+    b.setAttribute('aria-expanded', a);
+    if (a) b.setAttribute('aria-disabled', 'true'); else b.removeAttribute('aria-disabled'); // one answer always stays open
+    $('.svc__body', r).inert = !a;
+  });
   rows.forEach((r) => {
     $('.svc__btn', r).addEventListener('click', () => openRow(r));
     if (FINE) r.addEventListener('pointerenter', () => { if (innerWidth > 1000) openRow(r); });
@@ -459,8 +326,14 @@
       odo($('#odoHours'), fmt(hrs));
       odo($('#odoBack'), '$' + fmt(cost * share));
       odo($('#odoBackH'), fmt(hrs * share));
-      $('#srCost').textContent = `$${fmt(cost)} a year, ${fmt(hrs)} hours. At that share, $${fmt(cost * share)} and ${fmt(hrs * share)} hours come back.`;
+      R.rate.setAttribute('aria-valuetext', '$' + rate + ' an hour');
+      R.share.setAttribute('aria-valuetext', Math.round(share * 100) + ' percent');
+      // announce the result once the slider settles, not on every step
+      clearTimeout(srT);
+      srT = setTimeout(() => { $('#srCost').textContent = `$${fmt(cost)} a year, ${fmt(hrs)} hours. At that share, $${fmt(cost * share)} and ${fmt(hrs * share)} hours come back.`; }, 500);
     }
+    let srT = 0;
+    f.addEventListener('submit', (e) => e.preventDefault());
     f.addEventListener('input', update);
     update();
   })();
@@ -484,7 +357,12 @@
   /* ---------- contact form ---------- */
   (function form() {
     const f = $('#form'), msg = $('#formMsg'); if (!f) return;
-    const say = (text, cls) => { msg.className = 'form__msg ' + (cls || ''); msg.innerHTML = text; };
+    const btn = $('button[type="submit"]', f);
+    const say = (text, cls, link) => {
+      msg.className = 'form__msg ' + (cls || '');
+      msg.textContent = text;
+      if (link) { const a = document.createElement('a'); a.href = 'mailto:' + link; a.textContent = link; msg.append(' ', a, '.'); }
+    };
     const mailto = (d) => {
       const lines = [`Name: ${d.name}`, `Email: ${d.email}`];
       if (d.business) lines.push(`Business: ${d.business}`);
@@ -492,39 +370,60 @@
       const body = lines.concat('', d.message).join('\n');
       location.href = `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent('Audit request from ' + d.name)}&body=${encodeURIComponent(body)}`;
       track('call_request_fallback');
-      say(`Your email app should have opened with the request filled in. If it did not, write to <a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a>.`, 'warn');
+      say('Your email app should have opened with the request filled in. If it did not, write to', 'warn', CONTACT_EMAIL);
     };
-    f.addEventListener('submit', async (e) => {
-      e.preventDefault();
+    /* one message per field, shown under the field it belongs to */
+    const ERR = { name: 'Add your name.', email: 'Add a valid email.', message: 'Add a line about the work.' };
+    const fields = $$('input[required], textarea[required]', f);
+    const invalid = (el) => !el.value.trim() || (el.type === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(el.value.trim()));
+    const mark = (el, bad) => {
+      el.setAttribute('aria-invalid', bad ? 'true' : 'false');
+      const err = $('.fld__err', el.closest('.fld'));
+      if (err) err.textContent = bad ? ERR[el.name] : '';
+      return bad;
+    };
+    fields.forEach((el) => {
+      // check a field once the visitor has typed in it and left it; an error clears as soon as the field is right
+      el.addEventListener('input', () => { el.dataset.touched = '1'; if (el.getAttribute('aria-invalid') === 'true' && !invalid(el)) mark(el, false); });
+      el.addEventListener('blur', () => { if (el.dataset.touched) mark(el, invalid(el)); });
+    });
+    let sending = false;
+    const lock = (on) => { sending = on; btn.disabled = on; f.setAttribute('aria-busy', on ? 'true' : 'false'); };
+    async function send() {
       const d = Object.fromEntries(new FormData(f).entries());
-      if (d.company_site) return; // honeypot
+      if (d.company_site) return 'Not sent.'; // honeypot
       delete d.company_site;
-      let bad = false;
-      $$('.fld', f).forEach((fld) => {
-        const el = $('input, textarea', fld);
-        const invalid = el.required && !el.value.trim() || (el.type === 'email' && el.value && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(el.value));
-        fld.classList.toggle('bad', !!invalid); if (invalid && !bad) { bad = true; el.focus(); }
-      });
-      if (bad) return say('Add your name, a valid email and a line about the work.', 'err');
+      const bad = fields.filter((el) => mark(el, invalid(el)));
+      if (bad.length) { bad[0].focus(); say('Add your name, a valid email and a line about the work.', 'err'); return 'Not sent: ' + bad.map((el) => ERR[el.name]).join(' '); }
       track('call_request_submitted');
-      if (!FORM_ENDPOINT) return mailto(d);
+      if (!FORM_ENDPOINT) { mailto(d); return 'Not sent by the site. An email draft was opened instead.'; }
+      lock(true);
       say('Sending…');
       try {
         // Same-site handler first (when the host has one), then the form service.
         let sent = false;
         for (const url of ['/api/contact', FORM_ENDPOINT]) {
           try {
-            const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d) });
+            const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(d) });
             if (res.ok) { sent = true; break; }
             if (res.status === 422) break;
           } catch (e) { /* try the next one */ }
         }
         if (!sent) throw new Error('send failed');
         track('call_request_accepted');
-        f.reset(); say('Thanks. We\u2019ll reply within 24 hours to set a time.', 'ok');
-      } catch (err) { mailto(d); }
+        f.reset(); fields.forEach((el) => { delete el.dataset.touched; mark(el, false); });
+        say('Thanks. We\u2019ll reply within 24 hours to set a time.', 'ok');
+        return 'Request sent. Abstrakt Digital replies within 24 hours to set a time.';
+      } catch (err) { mailto(d); return 'Not sent by the site. An email draft was opened instead.'; }
+      finally { lock(false); }
+    }
+    f.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (sending) return;
+      const done = send();
+      // a browser agent that filled the form gets the outcome back as text
+      if (e.agentInvoked && typeof e.respondWith === 'function') e.respondWith(done);
     });
-    f.addEventListener('input', (e) => { const fld = e.target.closest('.fld'); if (fld) fld.classList.remove('bad'); });
   })();
 
   /* ---------- clean section addresses: /work instead of /#work ---------- */
@@ -536,7 +435,7 @@
       const r = ROUTES[path()], el = r && $(r.sel);
       document.title = r ? r.title : HOME_TITLE;
       if (!el) return false;
-      window.scrollTo({ top: el.getBoundingClientRect().top + scrollY - 84, behavior: smooth && !REDUCED ? 'smooth' : 'instant' });
+      el.scrollIntoView({ block: 'start', behavior: smooth && !REDUCED ? 'smooth' : 'instant' });
       return true;
     };
     const plain = (e) => !(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button);
@@ -570,6 +469,16 @@
       addEventListener('load', () => { settle(); setTimeout(settle, 400); });
       if (document.fonts && document.fonts.ready) document.fonts.ready.then(settle);
     }
+  })();
+
+  /* ---------- phone menu: the same link list, shown by the Menu button ---------- */
+  (function menu() {
+    const list = $('#navMenu'), b = $('.nav__menu'); if (!list || !b) return;
+    b.setAttribute('aria-expanded', 'false');
+    list.addEventListener('toggle', (e) => b.setAttribute('aria-expanded', e.newState === 'open'));
+    const close = () => { try { if (list.matches(':popover-open')) list.hidePopover(); } catch (e) { /* no popover support */ } };
+    list.addEventListener('click', (e) => { if (e.target.closest('a')) close(); });
+    matchMedia('(max-width: 1000px)').addEventListener('change', close);
   })();
 
   const yr = $('#yr'); if (yr) yr.textContent = new Date().getFullYear();
